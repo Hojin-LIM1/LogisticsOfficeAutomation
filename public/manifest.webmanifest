@@ -1,0 +1,43 @@
+{
+  "id": "/",
+  "name": "Logistics Office 출퇴근 자동화 보안 v2",
+  "short_name": "출퇴근 자동화",
+  "description": "수기 현황과 CAPS 기록을 PC 안에서 병합해 출퇴근 보고서를 생성합니다.",
+  "lang": "ko-KR",
+  "dir": "ltr",
+  "start_url": "/#top",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F3F6F7",
+  "theme_color": "#17324D",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "새 출퇴근 보고서",
+      "short_name": "새 보고서",
+      "url": "/#top",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
