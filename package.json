@@ -1,0 +1,51 @@
+{
+  "name": "logistics-office-automation-security-v2",
+  "version": "0.2.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "vinext dev",
+    "build": "node scripts/prepare-ocr-assets.mjs && vinext build && node scripts/finalize-service-worker.mjs",
+    "start": "node scripts/start-production.mjs",
+    "test": "npm run build && node --test tests/attendance-core.test.ts tests/attendance-safety.test.ts tests/archive-safety.test.ts tests/cloud-ocr-worker.test.ts tests/excel-integration.test.ts tests/ocr.test.ts tests/security.test.ts tests/uat-compare.test.ts tests/rendered-html.test.mjs tests/pwa-assets.test.mjs tests/production-server.test.mjs",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern work --ignore-pattern outputs --ignore-pattern public/ocr",
+    "demo": "node scripts/generate-demo-files.ts",
+    "icons": "node scripts/generate-pwa-icons.mjs",
+    "uat:compare": "node scripts/compare-uat-workbooks.ts"
+  },
+  "dependencies": {
+    "@tesseract.js-data/kor": "^1.0.0",
+    "jszip": "^3.10.1",
+    "lucide-react": "^1.24.0",
+    "next": "16.2.6",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "tesseract.js": "^7.0.0",
+    "xlsx": "file:vendor/xlsx-0.20.3.tgz",
+    "xlsx-populate": "^1.21.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.44.0",
+    "@tailwindcss/postcss": "4.2.1",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.2",
+    "@vitejs/plugin-rsc": "0.5.26",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.2.6",
+    "react-server-dom-webpack": "19.2.6",
+    "tailwindcss": "4.2.1",
+    "typescript": "5.9.3",
+    "vinext": "0.0.50",
+    "vite": "8.1.4"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.10"
+    }
+  },
+  "type": "module"
+}
