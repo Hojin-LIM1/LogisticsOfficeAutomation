@@ -1,248 +1,280 @@
-# Logistics Office Automation · Security v2
+# Logistics Office Automation
 
-수기 출퇴근현황, CAPS 출입 기록, 최신 월별 출근부, 최신 월별 CAPS 보고서를
-브라우저에서 교차검증해 두 누적 완성본과 검증 자료를 생성합니다. 구현 기준은
-`수기 출퇴근부·CAPS 자동화 최종 운영 정책 v1.0`입니다.
+<p align="center">
+  <img src="./docs/assets/readme-hero.svg" width="100%" alt="Logistics Office Automation — 수기 출퇴근부와 CAPS 기록을 교차검증해 월별 Excel을 생성하는 현장 자동화 도구" />
+</p>
 
-보안 v2는 기존 업무 로직을 유지하면서 사용자 인증, 사용자별 OCR 요청 제한,
-보안 응답 헤더, XLSX 압축 폭탄·매크로성 항목 차단을 추가한 별도 버전입니다.
-운영 설정은 [`SECURITY_V2.md`](./SECURITY_V2.md)를 먼저 확인하세요.
+<div align="center">
 
-## 운영 입출력
+**수기 출퇴근부 · CAPS 출입기록 · 월별 Excel을 한 번에 교차검증**
 
-입력은 네 개입니다.
+현장 작업자가 사진과 엑셀 파일을 넣으면 검수 가능한 OCR 결과와<br/>
+양식이 보존된 누적 출근부·CAPS 보고서를 생성합니다.
 
-1. 수기 사진, 검수 JSON 또는 수기 구조화 `.xlsx`
-2. 파일명에 `YYYYMMDD`가 포함된 CAPS 원본 `.xls`/`.xlsx`
-3. 최신 월별 출근부 누적 `.xlsx`
-4. 최신 월별 CAPS 보고서 누적 `.xlsx`
+[![Version](https://img.shields.io/badge/version-0.2.0-0f766e?style=flat-square)](./RELEASE_REPORT_SECURITY_V2.md)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-19-087EA4?style=flat-square&logo=react&logoColor=white)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-68%20passing-22c55e?style=flat-square)
+![Security](https://img.shields.io/badge/security-v2-0f766e?style=flat-square&logo=cloudflare&logoColor=white)
 
-출력은 입력 파일을 덮어쓰지 않고 다음 네 파일로 내려받습니다.
+[빠른 시작](#-빠른-시작) ·
+[업무 흐름](#-업무-흐름) ·
+[주요 기능](#-주요-기능) ·
+[보안](#-보안-설계) ·
+[운영 문서](#-운영-문서)
 
-1. 근무일 `MMDD` 시트를 `출근부찐` 바로 뒤에 추가한 출근부 누적본
-2. 근무일 `MMDD`, `CAPS_YYYYMMDD`, `검증리포트_MMDD` 시트를 추가한 CAPS 누적본
-3. `OCR_중간결과_MMDD.json`
-4. 작업자별 기록을 남기지 않는 `실행로그_MMDD.txt`
+</div>
 
-## 현재 범위
+> [!IMPORTANT]
+> 이 프로젝트의 운영 기준은 **수기 출퇴근부·CAPS 자동화 최종 운영 정책 v1.0**입니다.<br/>
+> 실제 근무 판정은 수기 기록을 우선하되, 수기에 없고 CAPS에만 있는 인원도 실근무 후보로 검증합니다.
 
-- 검수 JSON·`.xlsx` 수기 출퇴근현황 읽기 및 병합셀 성격의 구간값 `ffill`
-- JPG·PNG·WEBP 수기출근부 사진의 브라우저 내부 한국어 OCR
-- 작업자 동의 후 선택한 사진만 전송하는 Google Vision·NAVER CLOVA OCR 선택 연동
-- 사진을 날짜·관리자·주간·야간·추가·석간·파트타임 영역으로 나눈 OCR
-- OCR 인식 결과의 좌우·구간·소속·구분·이름·출퇴근·비고·이름 노랑·취소·검수 여부 직접 수정
-- 검토 완료한 OCR 행을 기존 수기 엑셀 파이프라인으로 안전하게 변환
-- `.xls` / `.xlsx` CAPS 파일 읽기
-- 수기 시트 왼쪽 상단 근무일자와 CAPS 파일명 `YYYYMMDD`의 익일 관계 교차검증
-- CAPS 원본 날짜 열이 있으면 사진 근무일과 같은 행만 필터링하고 이름별 최초 출근·최종 퇴근 집계
-- 최종 작업자는 수기 명단으로만 결정하고 CAPS 전용 인원은 검증 리포트에만 기록
-- 전현민→천현민, 서향규→서형규 별칭 보정
-- 출근부는 일반 이름, CAPS 보고서·참조 시트는 `(유진)작업자명`으로 통일
-- 실제 관리자 구간만 관리자, 다른 구간의 관리 표기는 장비로 분류
-- `SUBSTITUTE` 없는 직접 `XLOOKUP` 출근·퇴근 수식 삽입
-- CAPS 시간이 있으면 CAPS를 우선하고 누락된 필드만 수기 시간으로 보완
-- 김백용·김건우 이름 셀 노란색 강조
-- 구간 시간대 기준 `조출`, `연장`, `조출/연장` 자동 표기
-- 장비/입고·장비/출고 및 파트TIME 음영 적용, 일반은 음영 제외
-- CAPS 전체·출근·퇴근 누락별 문구와 수기 시간 보완
-- 출근부 신규 시트를 `출근부찐` 바로 뒤, CAPS 신규 날짜 시트를 기존 날짜 시트보다 앞에 배치
-- `(유진)` 키의 CAPS 참조 시트와 8열 검증 리포트 시트 생성
-- Excel을 열 때 전체 수식 재계산 설정
-- 출근부·CAPS 누적본을 별도 파일로 브라우저 다운로드
-- 생성 전 시트·머리글·열·인원 사전검사 및 사용자 확인
-- 합계·서명·결재 보호 행 감지 및 인원 초과 시 합계 앞 행 자동 추가
-- 자동 행 추가 전 그림·조건부 서식·필터·인쇄영역 등 복잡 OOXML 구조 감지 및 안전 중단
-- 현재 시트 수식만 보정하고 다른 시트 참조·문자열 리터럴은 보존
-- 설정값의 시트명·행·열·호환 모드 런타임 검증
-- 정규화 후 같은 이름이 중복되면 동명이인·중복 행 오결합 방지를 위해 사전 중단
-- 해석 불가능한 시간과 시간대 포함 UTC 입력을 누락으로 숨기지 않고 정책 확인 오류로 중단
-- 0분/±5분/±10분 시간 비교 허용 오차
-- XLOOKUP, INDEX/MATCH, 값 확정 Excel 호환 모드
-- 25MB 파일 제한과 빈 파일·잘못된 형식 차단
-- Windows 바탕화면·시작 메뉴 설치를 위한 PWA 매니페스트와 전용 아이콘
-- 첫 실행 후 화면 자산만 저장하는 오프라인 앱 셸
-- 검색엔진 노출 방지 및 리퍼러 정보 전송 차단
+## ☝️ 프로젝트 소개
 
-사용자 계정, 작업 이력 및 파일 영구 저장은 포함하지 않습니다. 클라우드 OCR을 선택한
-경우에만 작업자가 확인한 수기출근부 사진 한 장을 해당 OCR 사업자에게 전송합니다.
+물류센터에서 매일 반복되는 출퇴근 대조와 월별 엑셀 누적 작업을 브라우저에서 처리하는
+현장용 자동화 도구입니다.
 
-## 아키텍처 메모
+- 사진 속 수기 출퇴근표를 OCR로 읽고 작업자가 직접 검수합니다.
+- CAPS 출입기록에서 이름별 최초 출근과 최종 퇴근을 집계합니다.
+- 두 자료를 교차검증하고 기존 월별 출근부·CAPS 양식을 보존해 다음 시트를 만듭니다.
+- 입력 파일을 서버에 저장하지 않으며, 결과는 작업자 PC로 바로 내려받습니다.
+
+## 🔄 업무 흐름
 
 ```mermaid
 flowchart LR
-  A["수기 사진·검수 JSON·임시 Excel"] --> E["OCR 후보 검수·정규화"]
-  B["CAPS 원본"] --> F["근무일 필터·최초/최종 집계"]
-  E --> G["수기 명단 기준 교차검증"]
-  F --> G
-  C["월별 출근부 누적본"] --> H["근무일 MMDD 시트 추가"]
-  D["월별 CAPS 누적본"] --> I["MMDD·CAPS_YYYYMMDD·검증 시트 추가"]
-  G --> H
-  G --> I
-  G --> J["중간 JSON·최소 실행로그"]
+    A["수기 출퇴근부<br/>사진 · JSON · Excel"] --> B["OCR 인식 및<br/>작업자 검수"]
+    C["CAPS 원본<br/>XLS · XLSX"] --> D["근무일 필터<br/>최초·최종 집계"]
+    B --> E["이름·시간·근무 여부<br/>교차검증"]
+    D --> E
+    F["월별 출근부<br/>누적본"] --> G["MMDD 시트 추가"]
+    H["월별 CAPS<br/>누적본"] --> I["MMDD · 원본 · 검증<br/>시트 추가"]
+    E --> G
+    E --> I
+    E --> J["OCR 중간결과<br/>최소 실행로그"]
 ```
 
-원 설계서는 Python/pandas/openpyxl을 제안하지만, 현재 초안은 배포 가능한 웹 화면과
-파일 외부 전송 방지를 우선해 TypeScript 브라우저 엔진으로 구현했습니다.
+### 입력과 출력
 
-- UI: React 19 + Next 호환 vinext
-- 엑셀 읽기: SheetJS `xlsx`
-- 양식 보존 편집: `xlsx-populate`
-- OOXML 재계산 설정: `jszip`
-- 이미지 OCR: Tesseract.js 7 로컬 한국어 모델 + 선택형 Google Vision/NAVER CLOVA 연동
-- 배포 대상: Cloudflare Workers 호환 Sites 빌드
-- 데이터 저장: 없음 (`D1`, `R2` 미사용)
+| 구분 | 파일 | 설명 |
+| --- | --- | --- |
+| 입력 1 | 수기 사진 / 검수 JSON / 구조화 Excel | 출퇴근 시간과 현장 근무 명단 |
+| 입력 2 | `YYYYMMDD`가 포함된 CAPS 원본 | 출입장치 기록 |
+| 입력 3 | 최신 월별 출근부 누적본 | 새 `MMDD` 시트를 추가할 원본 |
+| 입력 4 | 최신 월별 CAPS 누적본 | 날짜·CAPS 원본·검증 시트를 추가할 원본 |
+| 출력 1 | 출근부 누적 완성본 | `출근부찐` 바로 뒤에 근무일 시트 추가 |
+| 출력 2 | CAPS 누적 완성본 | 근무일·원본·검증리포트 시트 추가 |
+| 출력 3 | OCR 중간결과 JSON | 재검수 가능한 구조화 데이터 |
+| 출력 4 | 실행로그 TXT | 작업자 개인정보를 남기지 않는 최소 로그 |
 
-로컬 OCR 엔진·한국어 모델은 빌드 시 앱 안에 함께 포함됩니다. 로컬 OCR은 선택한 사진과
-결과를 브라우저 메모리에서만 처리합니다. Google/NAVER OCR은 화면에서 공급자를 선택하고
-외부 전송에 명시적으로 동의한 경우에만 해당 사진을 Worker 프록시를 거쳐 전송합니다.
-엑셀, CAPS, 보고서 양식 및 생성 결과는 클라우드 OCR 요청에 포함하지 않습니다. API 키는
-브라우저에 전달하지 않고 Worker Secret에만 보관하며, 프록시 응답과 오류는 캐시하지 않습니다.
+## ✨ 주요 기능
 
-SheetJS는 npm 공개 레지스트리의 구버전 대신 공식 CDN 배포본 `0.20.3`을
-`vendor/xlsx-0.20.3.tgz`로 고정하고 SHA-256 체크섬을 함께 관리합니다.
+| 📷 OCR와 검수 | 📊 출퇴근 교차검증 |
+| --- | --- |
+| 브라우저 내부 한국어 OCR | 수기·CAPS 이름과 시간 상호검증 |
+| Google Vision·NAVER CLOVA 선택 연동 | 수기 우선 정책과 CAPS 단독 인원 검증 |
+| 관리자·주간·야간·석간·파트타임 영역 분리 | `+03:38`, `24:00` 등 익일 시간 처리 |
+| 이름·소속·구분·시간·취소 여부 직접 수정 | 조출·연장·누락·시간 차이 자동 판정 |
 
-실제 운영 파일 검증 후 다음 중 하나를 결정해야 합니다.
+| 🧾 Excel 양식 보존 | 🛡️ 안전한 실패 |
+| --- | --- |
+| 기존 시트 순서·수식·서식 최대한 유지 | 입력 형식·날짜·중복 이름 사전검사 |
+| 인원 증가 시 합계 앞 데이터 행 자동 확장 | 복잡한 그림·필터·인쇄영역은 자동 중단 |
+| XLOOKUP·INDEX/MATCH·값 확정 호환 모드 | ZIP 폭탄·매크로·ActiveX·OLE 차단 |
+| 생성본과 정답본의 셀 단위 UAT 비교 | 해석 불가능한 시간은 누락시키지 않고 중단 |
 
-1. 로컬 OCR 유지: 외부 전송 없음, 비용 없음, 사진 품질에 따라 정확도 변동
-2. Google/NAVER OCR 선택 사용: 정확도 보완, 사진 외부 전송·API 비용·Secret 관리 필요
-3. Python 엔진 분리: openpyxl 호환성과 대량 처리 강화, 별도 API/컨테이너 운영 필요
+<details>
+<summary><b>운영 정책 세부 항목 보기</b></summary>
 
-## 실행
+### 명단과 시간
+
+- CAPS 시간이 있으면 CAPS를 사용하고, 누락된 출근·퇴근 필드만 수기 시간으로 보완합니다.
+- 수기 명단에 없고 CAPS에만 있는 인원은 검증리포트에서 실근무 후보로 확인합니다.
+- 이름 별칭을 정규화하고, 정규화 후 중복 이름이 생기면 오결합 방지를 위해 중단합니다.
+- CAPS 원본 날짜 열이 있으면 사진의 근무일과 같은 행만 집계합니다.
+- 비교 허용 오차는 0분·±5분·±10분 중 선택할 수 있습니다.
+
+### 출력 양식
+
+- 출근부 신규 시트는 `출근부찐` 바로 뒤에 배치합니다.
+- CAPS 신규 날짜 시트는 기존 날짜 시트보다 앞에 배치합니다.
+- CAPS 보고서·참조 시트의 이름은 `(유진)작업자명` 형식으로 통일합니다.
+- 이름 강조색, 장비·파트타임 음영, 조출·연장 표기를 자동 적용합니다.
+- Excel을 열 때 수식이 다시 계산되도록 통합문서를 설정합니다.
+
+### OCR
+
+- 로컬 OCR은 사진과 결과를 브라우저 메모리에서만 처리합니다.
+- 클라우드 OCR은 작업자가 공급자와 전송 범위를 확인하고 동의한 경우에만 사용합니다.
+- Google/NAVER에는 선택한 수기 사진만 전송하며 Excel·CAPS·결과 파일은 보내지 않습니다.
+- 검토가 끝나지 않은 OCR 행은 자동화 입력으로 확정하지 않습니다.
+
+</details>
+
+## 🛡️ 보안 설계
+
+Security v2는 업무 계산 로직 위에 인증·비용 보호·파일 방어 계층을 추가합니다.
+
+```text
+사용자 요청
+   └─ Cloudflare Access JWT 검증
+       └─ 승인 이메일·도메인 확인
+           └─ 사용자별 OCR Rate Limit
+               └─ 이미지·OOXML 사전검사
+                   └─ 브라우저 메모리 처리 및 결과 다운로드
+```
+
+- Cloudflare Access RS256 JWT 서명·발급자·대상·만료 검증
+- 승인 이메일 또는 회사 도메인 기반 접근 제어
+- 인증 사용자별 클라우드 OCR 요청 제한
+- CSP, 클릭재킹, MIME 스니핑과 불필요한 브라우저 기능 차단
+- XLSX 압축률·예상 해제 크기·내부 파일 수 검사
+- OOXML 매크로, ActiveX, 삽입 개체와 외부 연결 차단
+- 개인정보를 제거한 최소 보안 감사 로그
+- API 키는 브라우저가 아닌 Worker Secret에만 보관
+
+운영 배포 전에는 반드시 [Security v2 운영 안내](./SECURITY_V2.md)를 확인하세요.
+
+## ⚙️ 빠른 시작
+
+### 요구 환경
+
+- Node.js `22.13.0` 이상
+- npm
+- 최신 Edge 또는 Chrome
+
+### 설치 및 실행
 
 ```bash
+git clone https://github.com/Hojin-LIM1/LogisticsOfficeAutomation.git
+cd LogisticsOfficeAutomation
 npm install
 npm run dev
 ```
 
-기본 로컬 주소는 `http://localhost:3000`입니다.
+브라우저에서 `http://localhost:3000`을 엽니다.
 
-### 클라우드 OCR Secret 설정
+### 기본 명령
 
-클라우드 OCR은 Secret이 없으면 화면에서 자동으로 비활성화되며 로컬 OCR은 그대로 사용할
-수 있습니다. 로컬 개발에서는 `.dev.vars.example`을 `.dev.vars`로 복사한 뒤 필요한 공급자
-값만 입력합니다. `.dev.vars`는 Git 및 배포 ZIP에서 제외됩니다.
+| 명령 | 용도 |
+| --- | --- |
+| `npm run dev` | 로컬 개발 서버 |
+| `npm run build` | OCR 자산을 포함한 운영 빌드 |
+| `npm start` | 빌드된 운영 서버 실행 |
+| `npm test` | 빌드와 자동화 테스트 68개 실행 |
+| `npm run lint` | ESLint 정적 검사 |
+| `npm run demo` | 개인정보 없는 데모 파일 생성 |
+| `npm run uat:compare -- ...` | 생성본과 정답본 비교 |
+
+### 클라우드 OCR 설정
+
+로컬 개발에서는 `.dev.vars.example`을 `.dev.vars`로 복사하고 사용할 공급자만 설정합니다.
 
 ```dotenv
-# Google Vision을 사용할 때
+# Google Vision
 GOOGLE_VISION_API_KEY=
 
-# NAVER CLOVA OCR을 사용할 때(콘솔에서 발급한 Invoke URL과 Secret)
+# NAVER CLOVA OCR
 NAVER_OCR_INVOKE_URL=
 NAVER_OCR_SECRET=
 ```
 
-운영 배포에서는 같은 이름을 Cloudflare Worker Secret으로 등록합니다. 키를 소스 코드,
-브라우저 환경변수, 채팅 또는 문서에 붙여 넣지 마세요. Google 키는 Vision API만 호출할 수
-있도록 API 제한을 적용하고 할당량·예산 알림을 설정하세요. NAVER Invoke URL은 반드시 HTTPS를
-사용하고 Secret은 주기적으로 교체하세요. 공개 운영 전에는 Cloudflare Access 또는 WAF의
-요청 속도 제한도 적용해 무단 API 비용 사용을 막아야 합니다.
+> [!WARNING]
+> `.dev.vars`와 실제 API 키는 Git에 올리지 마세요. 운영 키는 Cloudflare Worker Secret으로 등록합니다.
 
-## 수기출근부 사진 OCR 사용
+## 🧑‍🏭 현장 작업자 사용법
 
-1. 사진을 고르기 전에 `로컬 OCR`, `Google Vision`, `NAVER CLOVA` 중 사용할 방식을 선택합니다.
-2. 첫 번째 `출퇴근현황 엑셀·사진` 칸에 사진을 선택합니다. 로컬은 15MB 이하 JPG·PNG·WEBP,
-   Google은 인라인 요청 한도를 고려한 7MB 이하 JPG·PNG·WEBP, NAVER는 15MB 이하 JPG·PNG를 지원합니다.
-3. 클라우드 OCR을 선택했다면 전송 범위를 확인하고 동의한 뒤 인식을 시작합니다.
-4. OCR이 끝나면 원본 사진 옆의 표에서 근무일, 좌우, 구간, 소속, 구분, 이름,
-   출퇴근시간, 원본 비고, 이름 노랑, 취소·검수 여부를 확인합니다.
-5. 오인식된 값을 수정하고 누락된 작업자는 `행 추가`로 보완합니다. 취소선 행은
-   `취소`를 선택하면 최종 명단에서 제외됩니다.
-6. `검토 완료 · 수기 파일로 적용`을 누르면 기존 수기 엑셀과 같은 입력으로 변환됩니다.
-7. 이미 검수한 중간 JSON이 있다면 사진 대신 첫 번째 칸에 바로 넣을 수 있습니다.
-8. CAPS 원본, 최신 출근부 누적본, 최신 CAPS 누적본을 선택한 뒤 사전검사와 생성을 진행합니다.
+1. `출퇴근현황 엑셀·사진` 칸에 수기출근부 사진을 넣습니다.
+2. OCR 결과에서 이름·구간·출근·퇴근·비고를 확인하고 수정합니다.
+3. `검토 완료 · 수기 파일로 적용`을 누릅니다.
+4. CAPS 원본, 월별 출근부, 월별 CAPS 누적본을 차례로 넣습니다.
+5. 사전검사 결과를 확인하고 완성본을 생성합니다.
+6. 내려받은 두 Excel과 검증리포트를 확인합니다.
 
-손글씨, 비스듬한 촬영, 그림자, 흐린 사진은 오인식 가능성이 있으므로 검토 완료 전에는
-자동화 준비 파일로 집계되지 않습니다. 한 장에 표 전체가 보이고 글자가 선명한 사진을 권장합니다.
+HTTPS 배포 후 Edge 또는 Chrome의 **바탕화면 앱 설치** 버튼을 누르면 일반 Windows
+프로그램처럼 시작 메뉴와 바탕화면에서 실행할 수 있습니다.
 
-## 현장 작업자 설치 방식
+## 🛠️ 기술 스택
 
-실제 파일 UAT와 HTTPS 배포가 끝나면 Edge 또는 Chrome에서 앱을 연 뒤
-상단의 `바탕화면 앱 설치` 버튼을 누릅니다. 설치 후에는 바탕화면과 시작 메뉴에서
-일반 Windows 프로그램처럼 실행할 수 있습니다.
+| 영역 | 기술 | 선택 이유 |
+| --- | --- | --- |
+| Language | TypeScript 5.9 | 데이터 구조와 업무 규칙의 타입 안정성 |
+| UI | React 19 · Next 호환 vinext | 브라우저 기반 현장 화면과 배포 빌드 |
+| Excel Read | SheetJS `xlsx` 0.20.3 | XLS·XLSX 입력과 CAPS 원본 해석 |
+| Excel Write | xlsx-populate · JSZip | 기존 양식 편집과 OOXML 안전검사 |
+| OCR | Tesseract.js 7 | 외부 전송 없는 로컬 한국어 OCR |
+| Cloud OCR | Google Vision · NAVER CLOVA | 선택형 정확도 보완 |
+| Runtime | Cloudflare Workers | API 키를 숨기는 OCR 프록시와 접근 제어 |
+| Test | Node.js Test Runner | 순수 로직·Excel·OCR·보안 회귀검사 |
 
-- 엑셀 읽기와 결과 생성은 작업자 PC의 브라우저 메모리에서만 수행합니다.
-- 로컬 OCR 사진은 외부로 전송하지 않습니다. Google/NAVER를 선택해 동의하면 수기출근부 사진만 해당 공급자에게 전송됩니다.
-- 서비스 워커는 화면 코드·스타일·아이콘·OCR 엔진만 캐시하며 선택한 엑셀과 사진은 캐시하지 않습니다.
-- 새 버전은 앱을 다시 열 때 확인하며 작업 중인 파일을 강제로 새로고침하지 않습니다.
-- 배포 전 로컬 개발 화면에서는 설치 버튼이 나타나지 않을 수 있습니다.
-
-개인정보 없는 데모 입력 파일과 완성본은 다음 명령으로 다시 만들 수 있습니다.
-
-```bash
-npm run demo
-```
-
-## 검증
+## ✅ 검증
 
 ```bash
 npm test
 ```
 
-`npm test`는 배포 빌드 후 다음을 확인합니다.
+현재 자동화 테스트는 다음 영역의 **68개 시나리오**를 검사합니다.
 
-- 날짜·시간·이름 정규화
-- 직급 분류
-- CAPS 중복 집계
-- CAPS 우선 및 부분 누락 필드의 수기 시간 보완
-- 조출·연장 및 음영 규칙
-- 보고서/검증 이슈 생성
-- 메모리 엑셀 4개에서 누적 완성본 2개를 만드는 최종 정책 통합 테스트
-- OCR 날짜·영역·행·시간 추출, 검수 JSON, 취소 행 제외와 수기 엑셀 형식 변환
-- 클라우드 OCR 공급자 노출 상태, 동의·동일 출처 검증, Google/NAVER 요청 및 응답 정규화
-- 운영 화면 서버 렌더링
-- 사전검사, 날짜 교차검증, 행 자동 추가, Excel 호환 모드, 500명 처리
-- 설정 스키마, 수식 참조 보정, 복잡 양식의 안전 중단
-- 빌드 산출물과 로컬 한국어 OCR 자산을 포함한 오프라인 프리캐시 완성 여부
+- 날짜·시간·이름·직급 정규화와 CAPS 중복 집계
+- 수기 우선·CAPS 보완·익일 시간·조출·연장 정책
+- OCR 영역·행·시간 추출과 검수 JSON 변환
+- 출근부·CAPS 누적본 생성과 500명 처리
+- 수식 참조·시트 순서·자동 행 추가·Excel 호환 모드
+- Access 인증·승인 사용자·Rate Limit·보안 응답 헤더
+- XLSX 압축 폭탄·매크로·외부 연결 차단
+- PWA·오프라인 자산과 운영 서버 렌더링
 
-## 실파일 UAT 비교
-
-앱이 만든 완성본과 사람이 작성한 정답 파일을 같은 대상 시트 기준으로 비교합니다.
+실파일 생성본과 정답본은 다음처럼 비교합니다.
 
 ```bash
 npm run uat:compare -- "생성본.xlsx" "정답본.xlsx" "0714" "UAT_비교리포트.md"
 ```
 
-비교 대상은 시트 순서·표시 상태, 정의된 이름, 셀 값·수식·표시 형식·스타일,
-병합 영역, 자동 필터, 행·열 메타데이터, 여백 및 시트 보호입니다. 차이가 있으면
-명령은 실패 코드로 종료하며 위치별 Markdown 리포트를 남깁니다. 리포트에는 이름 등
-개인정보가 포함될 수 있으므로 로컬 PC에만 보관합니다. 삽입 그림의 시각적 위치와 실제
-인쇄 결과는 Excel에서 별도 육안 확인해야 합니다.
+## 🗂️ 프로젝트 구조
 
-## 주요 파일
+```text
+app/
+├─ AttendanceApp.tsx          # 파일 선택·OCR 검수·생성·다운로드 UI
+└─ lib/attendance/
+   ├─ core.ts                 # 날짜·시간·이름·집계·검증 순수 로직
+   ├─ excel.ts                # Excel 읽기·양식 보존·시트 생성
+   ├─ ocr.ts                  # 로컬 OCR·행 추출·검수 데이터 변환
+   ├─ archive-safety.ts       # XLSX 압축·실행 개체 사전검사
+   └─ template-safety.ts      # 복잡 OOXML 양식의 안전 중단
+worker/
+├─ index.ts                   # Worker 진입점
+├─ cloud-ocr.ts               # Google·NAVER OCR 보안 프록시
+└─ security.ts                # 인증·인가·Rate Limit·보안 헤더
+tests/                        # 핵심·Excel·OCR·보안 회귀 테스트
+scripts/                      # 데모·아이콘·UAT 비교·운영 실행 도구
+```
 
-- `app/AttendanceApp.tsx`: 파일 선택, 세부 설정, 처리 결과, 다운로드 UI
-- `app/lib/attendance/core.ts`: 날짜·시간·이름·직급·집계·검증 순수 로직
-- `app/lib/attendance/excel.ts`: 엑셀 읽기, 양식 편집, 수식/시트/재계산 생성
-- `app/lib/attendance/ocr.ts`: 로컬 한국어 OCR, 행 추출·검증, 수기 엑셀 변환
-- `app/lib/attendance/ocr-provider.ts`: OCR 공급자와 서버 설정 가능 상태 조회
-- `app/lib/attendance/cloud-ocr.ts`: 클라우드 OCR 요청과 공통 OCR 결과 변환
-- `app/lib/attendance/config.ts`: 설정값 런타임 정규화·검증
-- `app/lib/attendance/formula.ts`: 행 삽입 시 Excel 수식 참조 안전 보정
-- `app/lib/attendance/template-safety.ts`: OOXML 기반 자동 행 삽입 안전성 검사
-- `app/lib/attendance/archive-safety.ts`: 압축 해제 전 XLSX 크기·압축률·실행 개체 검사
-- `app/lib/attendance/types.ts`: 설정과 처리 결과 타입
-- `tests/attendance-core.test.ts`: 핵심 로직 단위 테스트
-- `tests/attendance-safety.test.ts`: 설정·수식 안전성 단위 테스트
-- `tests/excel-integration.test.ts`: 엑셀 병합 통합 테스트
-- `tests/ocr.test.ts`: OCR 텍스트 파싱과 수기 엑셀 변환 테스트
-- `worker/cloud-ocr.ts`: Secret 보호, 동의 검증, Google/NAVER 서버 프록시
-- `worker/security.ts`: Access JWT·승인 사용자·Rate Limit·보안 헤더·감사 로그
-- `tests/cloud-ocr-worker.test.ts`: 클라우드 OCR 프록시 계약·보안 회귀 테스트
-- `tests/security.test.ts`: 인증·인가·Rate Limit·보안 헤더 회귀 테스트
-- `tests/archive-safety.test.ts`: XLSX 압축 폭탄·매크로·외부 연결 회귀 테스트
-- `scripts/compare-uat-workbooks.ts`: 생성본·정답본 셀 단위 UAT 비교 도구
-- `tests/uat-compare.test.ts`: UAT 비교 도구 회귀 테스트
-- `tests/rendered-html.test.mjs`: 화면 렌더링 테스트
+## 📋 운영 전 체크리스트
 
-## 실파일 적용 전 필수 확인
+- [ ] 실제 수기·CAPS 파일의 머리글과 행 위치 확인
+- [ ] 병합셀·그림·수식·숨김 시트·인쇄영역 보존 확인
+- [ ] 현장 Excel 버전의 `XLOOKUP` 지원 여부 확인
+- [ ] `+03:38`, `24:00` 등 익일 시간 결과 확인
+- [ ] 생성본과 정답본의 UAT 비교
+- [ ] Excel 실제 인쇄 결과 육안 확인
+- [ ] Cloudflare Access·허용 사용자·Rate Limit 설정
+- [ ] OCR 키 제한·할당량·예산 알림 설정
 
-- 수기/CAPS 파일의 실제 머리글 이름과 머리글 행 위치
-- CAPS 대상 양식의 이름·근무일자·직급·출근·퇴근·지문·비고·요약·CAPS 특이사항(A~I) 헤더
-- 대상 시트가 있을 때 지울 데이터 영역과 유지할 합계/서명 영역
-- 병합셀, 그림, 인쇄영역, 수식, 숨김 시트 보존 여부. 복잡 구조에서 행 추가가 필요하면 앱은 자동 중단하므로 충분한 빈 데이터 행을 확보
-- 실제 양식에 저장된 장비·파트TIME 음영색과 이름 강조색
-- 현장 Excel 버전의 `XLOOKUP` 지원 여부
-- 출퇴근 시간 비교 허용 오차(기본 0분). 차이는 CAPS 특이사항이 아니라 검증 리포트에 기록
-- 야간 `24:00`, `+03:38` 등 익일 시간과 CAPS 날짜 열의 근무일 필터 결과
+## 📚 운영 문서
 
-상세 현황과 다음 작업 순서는 `outputs` 폴더의 인수인계 문서를 참고하세요.
+| 문서 | 내용 |
+| --- | --- |
+| [Security v2 운영 안내](./SECURITY_V2.md) | 인증·인가·Rate Limit·Secret·배포 설정 |
+| [Security v2 릴리스 보고서](./RELEASE_REPORT_SECURITY_V2.md) | 변경 범위·검증 결과·잔여 운영 작업 |
+| [.dev.vars.example](./.dev.vars.example) | 로컬 환경 변수 예시 |
+
+---
+
+<div align="center">
+
+**Designed for safer, repeatable logistics-office operations.**
+
+Made with care by [Hojin-LIM1](https://github.com/Hojin-LIM1)
+
+</div>
